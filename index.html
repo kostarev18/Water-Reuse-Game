@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Power Cells — Fantasy Atlas</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+    <main class="app">
+        <aside class="panel">
+            <h1>Power Cells</h1>
+            <p>
+                Fantasy-atlas terrain with connected mountain belts, climate basins,
+                and downhill tributary rivers.
+            </p>
+            <section class="step">
+                <div class="stephead">
+                    <strong>1 Cell geometry</strong><span class="badge">cached</span>
+                </div>
+                <div class="grid">
+                    <div class="field">
+                        <label>Seed <output id="seedOut"></output></label><input id="seed" type="range" min="1"
+                            max="99999" value="4201" />
+                    </div>
+                    <div class="field">
+                        <label>Cells <output id="countOut"></output></label><input id="count" type="range" min="25"
+                            max="5000" value="220" />
+                    </div>
+                    <div class="field">
+                        <label>Weight <output id="weightOut"></output></label><input id="weight" type="range" min="0"
+                            max="6" value="1.8" step=".05" />
+                    </div>
+                    <div class="field">
+                        <label>Relax <output id="relaxOut"></output></label><input id="relax" type="range" min="0"
+                            max="8" value="1" />
+                    </div>
+                </div>
+                <div class="buttons">
+                    <button class="primary" id="make">Generate cells</button><button id="newseed">Random seed</button>
+                </div>
+            </section>
+            <section class="step">
+                <div class="stephead">
+                    <strong>2 Terrain labels</strong><span class="badge">ocean-safe</span>
+                </div>
+                <div class="grid">
+                    <div class="field wide">
+                        <label>Mode</label><select id="mode">
+                            <option value="continent">Continent</option>
+                            <option value="archipelago">Archipelago</option>
+                            <option value="inland">Inland</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>Land <output id="landOut"></output></label><input id="land" type="range" min="5" max="95"
+                            value="48" />
+                    </div>
+                    <div class="field">
+                        <label>Landmasses <output id="massesOut"></output></label><input id="masses" type="range"
+                            min="1" max="10" value="2" />
+                    </div>
+                    <div class="field">
+                        <label>Lakes <output id="lakesOut"></output></label><input id="lakes" type="range" min="0"
+                            max="3" value=".5" step=".05" />
+                    </div>
+                    <div class="field">
+                        <label>Rivers <output id="riversOut"></output></label><input id="rivers" type="range" min="0"
+                            max="20" value="3" />
+                    </div>
+                    <div class="field wide">
+                        <label>River width <output id="riverWidthOut"></output></label><input id="riverWidth"
+                            type="range" min="0.35" max="4" step=".05" value="1" />
+                    </div>
+                    <div class="field">
+                        <label>Flow speed <output id="flowSpeedOut"></output></label><input id="flowSpeed" type="range"
+                            min="0" max="3" step=".05" value="1" />
+                    </div>
+                    <div class="field">
+                        <label>Animate flow</label><select id="animate">
+                            <option value="yes">Animated</option>
+                            <option value="no">Still water</option>
+                        </select>
+                    </div>
+                    <div class="field wide">
+                        <label>Regional outlines</label><select id="merge">
+                            <option value="yes">Merge same-type neighbors</option>
+                            <option value="no">Show all cell boundaries</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="buttons">
+                    <button class="primary" id="label">Apply terrain</button><button id="clear">Clear labels</button>
+                </div>
+            </section>
+            <section class="step">
+                <div class="stephead">
+                    <strong>3 Heightmap</strong><span class="badge">mountain belts</span>
+                </div>
+                <div class="grid">
+                    <div class="field">
+                        <label>Noise scale <output id="scaleOut"></output></label><input id="scale" type="range"
+                            min="30" max="180" value="82" />
+                    </div>
+                    <div class="field">
+                        <label>Relief <output id="reliefOut"></output></label><input id="relief" type="range" min="0"
+                            max="2" step=".05" value="1" />
+                    </div>
+                </div>
+            </section>
+            <section class="step">
+                <div class="stephead">
+                    <strong>4 Biome gradients</strong><span class="badge">climate basins</span>
+                </div>
+                <div class="grid">
+                    <div class="field">
+                        <label>Moisture <output id="moistureOut"></output></label><input id="moisture" type="range"
+                            min="0" max="1" step=".01" value=".56" />
+                    </div>
+                    <div class="field">
+                        <label>Biome blend <output id="blendOut"></output></label><input id="blend" type="range" min="0"
+                            max="1" step=".01" value=".72" />
+                    </div>
+                </div>
+            </section>
+            <section class="step">
+                <div class="stephead">
+                    <strong>5 Shoreline shader</strong><span class="badge">layered</span>
+                </div>
+                <div class="grid">
+                    <div class="field">
+                        <label>Sun <output id="sunOut"></output></label><input id="sun" type="range" min="0" max="360"
+                            value="315" />
+                    </div>
+                    <div class="field">
+                        <label>Light <output id="lightOut"></output></label><input id="light" type="range" min="0"
+                            max="1.5" step=".05" value=".75" />
+                    </div>
+                    <div class="field wide">
+                        <label>Shore width <output id="shoreOut"></output></label><input id="shore" type="range" min="4"
+                            max="42" value="18" />
+                    </div>
+                </div>
+                <div class="buttons one">
+                    <button class="primary" id="render">Render fantasy atlas</button>
+                </div>
+            </section>
+            <section class="step">
+                <div class="stephead">
+                    <strong>6 Water Town</strong>
+                    <span class="badge">new</span>
+                </div>
+
+                <div class="grid">
+                    <div class="field">
+                        <label>Town size</label>
+                        <select id="townSize">
+                            <option value="small">Small</option>
+                            <option value="medium">Medium</option>
+                        </select>
+                    </div>
+
+                    <div class="field">
+                        <label>Labels</label>
+                        <select id="townLabels">
+                            <option value="yes">Show</option>
+                            <option value="no">Hide</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="buttons">
+                    <button class="primary" id="makeTown">Generate Water Town</button>
+                    <button id="clearTown">Clear town</button>
+                </div>
+            </section>
+            <section class="step">
+                <div class="stephead">
+                    <strong>View</strong><span class="badge">non-destructive</span>
+                </div>
+
+                <div class="buttons one">
+                    <button id="sites">Hide sites</button>
+                </div>
+
+                <div class="buttons one">
+                    <button type="button" id="fullscreenButton">Fullscreen map</button>
+                </div>
+
+                <div class="buttons one">
+                    <button type="button" id="cloudsButton">Show light clouds</button>
+                </div>
+
+                <div class="field wide">
+                    <label>
+                        Cloud density
+                        <output id="cloudDensityOut">25%</output>
+                    </label>
+
+                    <input id="cloudDensity" type="range" min="0" max="100" value="25" step="5" />
+                </div>
+
+                <div class="buttons one">
+                    <label for="resolution">Resolution</label>
+                    <select id="resolution">
+                        <option value="960x540">960 × 540 — Fast</option>
+                        <option value="1280x720" selected>1280 × 720 — Normal</option>
+                        <option value="1920x1080">1920 × 1080 — High</option>
+                    </select>
+                </div>
+            </section>
+            <div class="note">
+                River width scales every channel, estuaries broaden and fade into
+                coastal water, and animated highlights suggest flowing water without
+                changing the terrain.
+            </div>
+        </aside>
+        <section class="stage">
+            <div id="mapWrap">
+                <canvas id="canvas" width="1280" height="720"></canvas>
+                <div id="cloudLayer" aria-hidden="true"></div>
+                <div id="pipeHud" class="pipe-hud" aria-label="Water pipe tools">
+
+    <button
+        class="pipe-tool active"
+        type="button"
+        data-pipe-type="blackwater"
+        title="Wastewater: connect a house to the treatment plant"
+        aria-label="Wastewater: house to treatment plant"
+    >
+        <i class="pipe-swatch pipe-blackwater"></i>
+    </button>
+
+    <button
+        class="pipe-tool"
+        type="button"
+        data-pipe-type="recycled"
+        title="Reclaimed water: treatment or storage to garden"
+        aria-label="Reclaimed water: treatment or storage to garden"
+    >
+        <i class="pipe-swatch pipe-recycled"></i>
+    </button>
+
+    <button
+    class="pipe-tool"
+    type="button"
+    data-pipe-type="treated"
+    title="Treated surplus: treatment plant to river or lake"
+    aria-label="Treated surplus: treatment plant to river or lake"
+    >
+    <i class="pipe-swatch pipe-treated"></i>
+    </button>
+
+    <button
+        class="pipe-tool pipe-erase"
+        type="button"
+        data-pipe-type="erase"
+        title="Erase a selected pipe"
+        aria-label="Erase a selected pipe"
+    >
+        <i class="pipe-swatch pipe-eraser">×</i>
+    </button>
+
+    <button
+        id="runWaterSystem"
+        class="run-water-system"
+        type="button"
+        title="Run water system"
+        aria-label="Run water system"
+    >
+        ▶
+    </button>
+
+</div>
+            </div>
+
+            <div class="stats" id="stats">Generate cells to begin.</div>
+
+            <div class="legend">
+                <span><i class="sw" style="background: #317fc4"></i>Ocean</span>
+                <span><i class="sw" style="background: #bfe5f4"></i>Lakes</span>
+                <span><i class="sw" style="background: #83a85f"></i>Land</span>
+                <span><i class="sw" style="background: #d7c57b"></i>Coast</span>
+                <span><i class="sw" style="background: #216da8"></i>Rivers</span>
+            </div>
+        </section>
+    </main>
+    <script src="https://cdn.jsdelivr.net/npm/d3-delaunay@6"></script>
+
+    <script src="js/utils/math.js" defer></script>
+    <script src="js/utils/random.js" defer></script>
+    <script src="js/utils/geometry.js" defer></script>
+    <script src="js/utils/noise.js" defer></script>
+    <script src="js/utils/field-utils.js" defer></script>
+    <script src="js/utils/terrain-helpers.js" defer></script>
+    <script src="js/utils/hash.js" defer></script>
+    <script src="js/utils/canvas-text.js" defer></script>
+    <script src="js/utils/canvas-images.js" defer></script>
+    <script src="js/utils/canvas-image-tools.js" defer></script>
+
+    <script src="js/world/noisy-edges.js" defer></script>
+
+    <script src="js/water-town/validator.js" defer></script>
+    <script src="js/water-town/pipes.js" defer></script>
+    <script src="js/water-town/placement.js" defer></script>
+    <script src="js/water-town/road-planner.js" defer></script>
+    <script src="js/water-town/assets.js" defer></script>
+    <script src="js/water-town/road-renderer.js" defer></script>
+    <script src="js/water-town/facility-geometry.js" defer></script>
+    <script src="js/water-town/pipe-renderer.js" defer></script>
+    <script src="js/water-town/system-feedback-renderer.js" defer></script>
+    <script src="js/water-town/overview-renderer.js" defer></script>
+    <script src="js/water-town/pipe-toolbar.js" defer></script>
+    <script src="js/water-town/run-system-button.js" defer></script>
+
+    <script src="js/ui/clouds.js" defer></script>
+    <script src="js/ui/cloud-controls.js" defer></script>
+    <script src="js/ui/map-camera-helpers.js" defer></script>
+    <script src="js/ui/map-interactions.js" defer></script>
+    <script src="js/ui/fullscreen-control.js" defer></script>
+    <script src="js/ui/resolution-control.js" defer></script>
+
+    <script src="js/game/water-town-lifecycle.js" defer></script>
+    <script src="js/game/water-system-runner.js" defer></script>
+
+    <script src="js/renderers/water-town-renderer.js" defer></script>
+
+    <script src="script.js" defer></script>
+
+</body>
+
+</html>
