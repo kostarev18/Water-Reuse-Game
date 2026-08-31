@@ -1,16 +1,28 @@
+//js/water-town/validator.js
+
 function createWaterSystemValidator() {
   function facilitiesOfType(waterTown, type) {
-    return waterTown?.facilities?.filter(
-      (facility) => facility.type === type,
-    ) || [];
+    return (
+      waterTown?.facilities?.filter(
+        (facility) => facility.type === type,
+      ) || []
+    );
   }
 
   function firstFacilityOfType(waterTown, type) {
     return facilitiesOfType(waterTown, type)[0] || null;
   }
 
-  function pipeExists(playerPipes, fromId, toId, type) {
-    return playerPipes.some(
+  function findFacilityById(waterTown, id) {
+    return (
+      waterTown?.facilities?.find(
+        (facility) => facility.id === id,
+      ) || null
+    );
+  }
+
+  function findPipe(playerPipes, fromId, toId, type) {
+    return playerPipes.find(
       (pipe) =>
         pipe.fromId === fromId &&
         pipe.toId === toId &&
@@ -18,7 +30,17 @@ function createWaterSystemValidator() {
     );
   }
 
+  function addWarning(report, pipe, message) {
+    if (pipe?.id) {
+      report.warningPipeIds.add(pipe.id);
+    }
+
+    report.warnings.push(message);
+  }
+
   function validateWaterSystem(waterTown, playerPipes, rules) {
+    const pipes = Array.isArray(playerPipes) ? playerPipes : [];
+
     const houses = facilitiesOfType(waterTown, rules.house);
     const toilets = facilitiesOfType(waterTown, rules.toilet);
     const laundries = facilitiesOfType(waterTown, rules.laundry);
@@ -38,13 +60,17 @@ function createWaterSystemValidator() {
 
     const plant = firstFacilityOfType(waterTown, rules.treatmentPlant);
     const reuseTank = firstFacilityOfType(waterTown, rules.reuseTank);
+    const environmentOutlet = firstFacilityOfType(
+      waterTown,
+      rules.environment ?? "environment",
+    );
 
     const report = {
       score: 0,
       maxScore:
         wastewaterSources.length * 2 +
         reuseDestinations.length * 2 +
-        2,
+        4,
       successes: [],
       warnings: [],
       missing: [],
@@ -57,6 +83,12 @@ function createWaterSystemValidator() {
       dischargedSafely: false,
     };
 
+    if (!waterTown?.facilities?.length) {
+      report.warnings.push("Generate a Water Town before running the system.");
+      report.healthyRiver = false;
+      return report;
+    }
+
     if (!plant || !reuseTank) {
       report.warnings.push(
         "Town setup is missing a treatment plant or reuse tank.",
@@ -64,22 +96,58 @@ function createWaterSystemValidator() {
       report.healthyRiver = false;
       return report;
     }
+     if (!environmentOutlet) {
+      report.warnings.push(
+        "Town setup is missing a safe environment outlet.",
+      );
+      report.healthyRiver = false;
+      return report;
+    }
 
     for (const source of wastewaterSources) {
-      const correctPipe = playerPipes.find(
-        (pipe) =>
-          pipe.fromId === source.id &&
-          pipe.toId === plant.id &&
-          pipe.type === "blackwater",
+      const correctPipe = findPipe(
+        pipes,
+        source.id,
+        plant.id,
+        "blackwater",
       );
 
       if (correctPipe) {
         report.score += 2;
         report.correctPipeIds.add(correctPipe.id);
         report.treatedHouseIds.add(source.id);
+        continue;
+      }
+
+      const wrongDirection = findPipe(
+        pipes,
+        plant.id,
+        source.id,
+        "blackwater",
+      );
+
+      const wrongType = pipes.find(
+        (pipe) =>
+          pipe.fromId === source.id &&
+          pipe.toId === plant.id &&
+          pipe.type !== "blackwater",
+      );
+
+      if (wrongDirection) {
+        addWarning(
+          report,
+          wrongDirection,
+          `Reverse wastewater route: ${source.label} must send brown wastewater to the treatment plant.`,
+        );
+      } else if (wrongType) {
+        addWarning(
+          report,
+          wrongType,
+          `Wrong pipe type: connect ${source.label} to the treatment plant with a brown wastewater pipe.`,
+        );
       } else {
         report.missing.push(
-          `${source.label} still needs a brown wastewater pipe to the treatment plant.`,
+          `${source.label} needs a brown wastewater pipe to the treatment plant.`,
         );
       }
     }
@@ -93,11 +161,11 @@ function createWaterSystemValidator() {
       );
     }
 
-    const plantToTank = playerPipes.find(
-      (pipe) =>
-        pipe.fromId === plant.id &&
-        pipe.toId === reuseTank.id &&
-        pipe.type === "recycled",
+    const plantToTank = findPipe(
+      pipes,
+      plant.id,
+      reuseTank.id,
+      "recycled",
     );
 
     if (plantToTank) {
@@ -106,47 +174,143 @@ function createWaterSystemValidator() {
       report.storedReuse = true;
       report.successes.push("Treated water is being stored for reuse.");
     } else {
-      report.missing.push(
-        "Connect the treatment plant to the reuse tank with a violet reclaimed-water pipe.",
+      const reversedPlantToTank = findPipe(
+        pipes,
+        reuseTank.id,
+        plant.id,
+        "recycled",
       );
+
+      const wrongTypePlantToTank = pipes.find(
+        (pipe) =>
+          pipe.fromId === plant.id &&
+          pipe.toId === reuseTank.id &&
+          pipe.type !== "recycled",
+      );
+
+      if (reversedPlantToTank) {
+        addWarning(
+          report,
+          reversedPlantToTank,
+          "Reverse reclaimed-water route: the treatment plant must send violet water to the reuse tank.",
+        );
+      } else if (wrongTypePlantToTank) {
+        addWarning(
+          report,
+          wrongTypePlantToTank,
+          "Wrong pipe type: connect the treatment plant to the reuse tank with a violet reclaimed-water pipe.",
+        );
+      } else {
+        report.missing.push(
+          "Connect the treatment plant to the reuse tank with a violet reclaimed-water pipe.",
+        );
+      }
+    }
+    const plantToEnvironment = environmentOutlet
+      ? findPipe(
+          pipes,
+          plant.id,
+          environmentOutlet.id,
+          "treated",
+        )
+      : null;
+
+    if (plantToEnvironment) {
+      report.score += 2;
+      report.correctPipeIds.add(plantToEnvironment.id);
+      report.dischargedSafely = true;
+      report.successes.push(
+        "Treated surplus water is safely discharged through the outlet.",
+      );
+    } else if (environmentOutlet) {
+      const reversedPlantToEnvironment = findPipe(
+        pipes,
+        environmentOutlet.id,
+        plant.id,
+        "treated",
+      );
+
+      const wrongTypePlantToEnvironment = pipes.find(
+        (pipe) =>
+          pipe.fromId === plant.id &&
+          pipe.toId === environmentOutlet.id &&
+          pipe.type !== "treated",
+      );
+
+      if (reversedPlantToEnvironment) {
+        addWarning(
+          report,
+          reversedPlantToEnvironment,
+          "Reverse safe-outlet route: treated water must flow from the treatment plant to the outlet.",
+        );
+      } else if (wrongTypePlantToEnvironment) {
+        addWarning(
+          report,
+          wrongTypePlantToEnvironment,
+          "Wrong pipe type: connect the treatment plant to the outlet with a treated-water pipe.",
+        );
+      } else {
+        report.missing.push(
+          "Connect the treatment plant to the safe outlet with a treated-water pipe.",
+        );
+      }
     }
 
     for (const destination of reuseDestinations) {
-      const correctPipe = playerPipes.find(
-        (pipe) =>
-          pipe.fromId === reuseTank.id &&
-          pipe.toId === destination.id &&
-          pipe.type === "recycled",
+      const correctPipe = findPipe(
+        pipes,
+        reuseTank.id,
+        destination.id,
+        "recycled",
       );
 
       if (correctPipe && plantToTank) {
         report.score += 2;
         report.correctPipeIds.add(correctPipe.id);
         report.healthyGardenIds.add(destination.id);
+        continue;
+      }
+
+      const reversedPipe = findPipe(
+        pipes,
+        destination.id,
+        reuseTank.id,
+        "recycled",
+      );
+
+      const wrongType = pipes.find(
+        (pipe) =>
+          pipe.fromId === reuseTank.id &&
+          pipe.toId === destination.id &&
+          pipe.type !== "recycled",
+      );
+
+      if (reversedPipe) {
+        addWarning(
+          report,
+          reversedPipe,
+          `Reverse reclaimed-water route: the reuse tank must supply ${destination.label}.`,
+        );
+      } else if (wrongType) {
+        addWarning(
+          report,
+          wrongType,
+          `Wrong pipe type: ${destination.label} needs violet reclaimed water from the reuse tank.`,
+        );
       } else if (!correctPipe) {
         report.missing.push(
           `${destination.label} needs violet reclaimed water from the reuse tank.`,
         );
+      } else if (!plantToTank) {
+        report.missing.push(
+          `${destination.label} is connected to the reuse tank, but the tank still needs treated water from the plant.`,
+        );
       }
     }
 
-    if (
-      reuseDestinations.length &&
-      report.healthyGardenIds.size === reuseDestinations.length
-    ) {
-      report.successes.push(
-        "Gardens and pools receive reclaimed water instead of drinking water.",
-      );
-    }
-
-    for (const pipe of playerPipes) {
-      const from = waterTown.facilities.find(
-        (facility) => facility.id === pipe.fromId,
-      );
-
-      const to = waterTown.facilities.find(
-        (facility) => facility.id === pipe.toId,
-      );
+    for (const pipe of pipes) {
+      const from = findFacilityById(waterTown, pipe.fromId);
+      const to = findFacilityById(waterTown, pipe.toId);
 
       if (!from || !to) continue;
 
@@ -159,46 +323,67 @@ function createWaterSystemValidator() {
         to.type === rules.garden ||
         to.type === rules.pool;
 
-      const sendsRawWasteToNature =
-        pipe.type === "blackwater" &&
-        isWastewaterSource &&
-        (isReuseDestination || to.type === rules.river);
+      const isCorrectPipe = report.correctPipeIds.has(pipe.id);
+      const isKnownWarning = report.warningPipeIds.has(pipe.id);
 
-      const usesPotableWaterForReuse =
-        pipe.type === "potable" && isReuseDestination;
+      if (isCorrectPipe || isKnownWarning) continue;
 
-      const reclaimsBeforeTreatment =
-        pipe.type === "recycled" && isWastewaterSource;
-
-      if (sendsRawWasteToNature) {
-        report.warningPipeIds.add(pipe.id);
+      if (pipe.type === "blackwater") {
         report.healthyRiver = false;
-        report.warnings.push(
-          `Unsafe route: brown wastewater must go from ${from.label} to the treatment plant, not to ${to.label}.`,
+
+        addWarning(
+          report,
+          pipe,
+          `Unsafe wastewater route: brown wastewater from ${from.label} must go to the treatment plant.`,
         );
+
+        continue;
       }
 
-      if (usesPotableWaterForReuse) {
-        report.warningPipeIds.add(pipe.id);
-        report.warnings.push(
-          `Water-saving issue: ${to.label} is using drinking water. Use reclaimed water from the reuse tank instead.`,
+      if (pipe.type === "recycled") {
+        addWarning(
+          report,
+          pipe,
+          `Invalid reclaimed-water route: violet water must flow from the treatment plant to the reuse tank, then from the reuse tank to a garden or pool.`,
         );
+
+        continue;
       }
 
-      if (reclaimsBeforeTreatment) {
-        report.warningPipeIds.add(pipe.id);
-        report.warnings.push(
-          `Unsafe route: water cannot be reclaimed directly from ${from.label}; it must be treated first.`,
+      if (pipe.type === "treated") {
+        const isValidTreatedDischarge =
+          environmentOutlet &&
+          from.id === plant.id &&
+          to.id === environmentOutlet.id;
+
+        if (!isValidTreatedDischarge) {
+          addWarning(
+            report,
+            pipe,
+            "Invalid treated-water route: treated surplus water must flow from the treatment plant to the safe outlet.",
+          );
+        }
+      }
+
+      if (
+        isWastewaterSource &&
+        isReuseDestination &&
+        pipe.type !== "blackwater"
+      ) {
+        addWarning(
+          report,
+          pipe,
+          `Unsafe route: ${from.label} cannot supply ${to.label} before wastewater treatment.`,
         );
       }
     }
 
-    report.missing = report.missing.slice(0, 3);
-    report.warnings = [...new Set(report.warnings)].slice(0, 3);
+    report.missing = [...new Set(report.missing)].slice(0, 4);
+    report.warnings = [...new Set(report.warnings)].slice(0, 4);
 
     if (!report.warnings.length && !report.missing.length) {
       report.successes.push(
-        "Excellent system design: wastewater is treated and water is reused where it makes sense.",
+        "Excellent system design: wastewater is treated, stored, and reused safely.",
       );
     }
 

@@ -1,3 +1,5 @@
+//js/utils/canvas-text.js
+
 function wrapCanvasText(context, text, x, y, maxWidth, lineHeight) {
   const words = text.split(" ");
   let line = "";

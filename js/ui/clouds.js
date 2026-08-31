@@ -1,3 +1,5 @@
+//js/ui/clouds.js
+
 function createCloudTools(cloudLayer, cloudDensityInput) {
   const cloudSource = "assets/cloud.png";
 

@@ -1,3 +1,5 @@
+//js/water-town/road-renderer.js
+
 function createTownRoadRenderer(getSeed) {
   function drawTownRoads(context, roads) {
     if (!roads?.length) return;

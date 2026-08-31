@@ -1,3 +1,5 @@
+//js/water-town/assets.js
+
 function createWaterTownAssets(onLoad) {
   const houseIcons = [];
   const gardenIcons = [];

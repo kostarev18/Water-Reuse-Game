@@ -1,3 +1,5 @@
+//js/renderers/water-town-renderer.js
+
 function createWaterTownRenderer(dependencies) {
   const {
     getWaterTown,
@@ -41,7 +43,11 @@ function createWaterTownRenderer(dependencies) {
     }
 
     townRoadRenderer.drawTownRoads(context, waterTown.roads);
-    playerPipeRenderer.drawPlayerPipes(context, getPlayerPipes());
+    playerPipeRenderer.drawPlayerPipes(
+    context,
+    getPlayerPipes(),
+    performance.now(),
+  );
 
     if (waterTown.square) {
       const drewFountain = drawImageContain(
@@ -92,11 +98,19 @@ function createWaterTownRenderer(dependencies) {
       toilet: { icon: "♧", fill: "#5f90b8", stroke: "#284f72" },
       pool: { icon: "≈", fill: "#3c9db4", stroke: "#176276" },
       laundry: { icon: "◉", fill: "#d19a53", stroke: "#795424" },
+
+      environment: {
+        icon: "≈",
+        fill: "#3a8fab",
+        stroke: "#15556e",
+      },
     };
 
     for (const facility of waterTown.facilities) {
       const style = styles[facility.type];
+
       const isPipeStart = facility === getPipeStartFacility();
+
       const isActiveFacility =
         facility === getHoveredFacility() ||
         facility === getSelectedFacility() ||
@@ -157,18 +171,20 @@ function createWaterTownRenderer(dependencies) {
                       ? laundryIcon
                       : null;
 
-      const iconSize =
-        facility.type === "plant"
-          ? 42
-          : facility.type === "tank"
-            ? 34
-            : facility.type === "garden"
-              ? 38
-              : facility.type === "pool"
-                ? 40
-                : facility.type === "laundry"
-                  ? 34
-                  : 30;
+        const iconSize =
+          facility.type === "plant"
+            ? 42
+            : facility.type === "tank"
+              ? 34
+              : facility.type === "garden"
+                ? 38
+                : facility.type === "pool"
+                  ? 40
+                  : facility.type === "laundry"
+                    ? 34
+                    : facility.type === "environment"
+                      ? 24
+                      : 30;
 
       if (
         !drawImageContain(
@@ -211,7 +227,11 @@ function createWaterTownRenderer(dependencies) {
           facility.y - 18,
         );
         context.fillStyle = "#2a2d28";
-        context.fillText(facility.label, facility.x, facility.y - 18);
+        context.fillText(
+          facility.label,
+          facility.x,
+          facility.y - 18,
+        );
       }
     }
 
@@ -227,7 +247,9 @@ function createWaterTownRenderer(dependencies) {
     context.fillStyle = "#243d38";
     context.fillText(waterTown.name, cityLabel.x, cityLabel.y);
 
-    systemFeedbackRenderer.drawSystemFeedback(
+    // Facility rings remain in world/map coordinates.
+    // The text panel is drawn separately in script.js after ctx.restore().
+    systemFeedbackRenderer.drawFacilityFeedback(
       context,
       getSystemReport(),
     );

@@ -32,9 +32,22 @@ let sites,
   terrain = false,
   baseMap = null,
   flowTick = 0;
-delaunay = null;
-voronoi = null;
-noisyEdges = new Map();
+let delaunay = null;
+let voronoi = null;
+const mapMeshTools = createMapMeshTools({
+  getSites: () => sites,
+  getDelaunay: () => delaunay,
+  getVoronoi: () => voronoi,
+  getWidth: () => W,
+  getHeight: () => H,
+  setDelaunay: (value) => {
+    delaunay = value;
+  },
+  setVoronoi: (value) => {
+    voronoi = value;
+  },
+});
+let noisyEdges = new Map();
 const noisyEdgeTools = createNoisyEdgeTools({
   getSites: () => sites,
   getEdges: () => edges,
@@ -43,10 +56,10 @@ const noisyEdgeTools = createNoisyEdgeTools({
     noisyEdges = nextNoisyEdges;
   },
 });
-noisyWaterMask = null;
-terrainFields = null;
-waterTown = null;
-townZoomed = false;
+let noisyWaterMask = null;
+let terrainFields = null;
+let waterTown = null;
+let townZoomed = false;
 let camera = {
   scale: 1,
   x: 0,
@@ -111,6 +124,8 @@ const waterTownLifecycle = createWaterTownLifecycle({
   getTownSize: () => x("townSize").value,
   getHouseIcons: () => houseIcons,
   getGardenIcons: () => gardenIcons,
+  getWidth: () => W,
+  getHeight: () => H,
 
   setWaterTown: (value) => {
     waterTown = value;
@@ -150,7 +165,9 @@ const townOverviewRenderer = createTownOverviewRenderer((context, roads) => {
 
 const facilityGeometryTools = createFacilityGeometryTools();
 
-const playerPipeRenderer = createPlayerPipeRenderer(() => systemReport);
+const playerPipeRenderer = createPlayerPipeRenderer(
+  () => systemReport,
+);
 
 const systemFeedbackRenderer = createSystemFeedbackRenderer({
   getCanvas: () => cv,
@@ -169,6 +186,7 @@ const RULES = {
   toilet: "toilet",
   pool: "pool",
   laundry: "laundry",
+  environment: "environment",
 };
 
 const waterSystemRunner = createWaterSystemRunner({
@@ -225,95 +243,31 @@ const waterTownRenderer = createWaterTownRenderer({
   drawImageContain,
 });
 
-function buildMesh() {
-  delaunay = d3.Delaunay.from(
-    sites,
-    (s) => s.x,
-    (s) => s.y,
-  );
-
-  voronoi = delaunay.voronoi([0, 0, W, H]);
-}
-
-function raster() {
-  const out = new Uint16Array(W * H);
-  let hint = 0;
-
-  for (let y = 0; y < H; y++) {
-    for (let xx = 0; xx < W; xx++) {
-      hint = delaunay.find(xx, y, hint);
-      out[y * W + xx] = hint;
-    }
-  }
-
-  return out;
-}
-
-function buildVoronoiEdges() {
-  const cornerIds = new Map();
-  const corners = [];
-  const edgeOwners = new Map();
-
-  function getCorner(point) {
-    const k = pointKey(point);
-
-    if (!cornerIds.has(k)) {
-      cornerIds.set(k, corners.length);
-      corners.push({ x: point[0], y: point[1] });
-    }
-
-    return cornerIds.get(k);
-  }
-
-  for (let i = 0; i < sites.length; i++) {
-    const polygon = voronoi.cellPolygon(i);
-    if (!polygon) continue;
-
-    for (let k = 0; k < polygon.length - 1; k++) {
-      const c0 = getCorner(polygon[k]);
-      const c1 = getCorner(polygon[k + 1]);
-      const edgeKey = c0 < c1 ? `${c0}|${c1}` : `${c1}|${c0}`;
-
-      if (!edgeOwners.has(edgeKey)) {
-        edgeOwners.set(edgeKey, []);
-      }
-
-      edgeOwners.get(edgeKey).push(i);
-    }
-  }
-
-  const result = new Map();
-
-  for (const [cornerEdge, owners] of edgeOwners) {
-    if (owners.length !== 2) continue;
-
-    const [a, b] = owners;
-    const [c0, c1] = cornerEdge.split("|").map(Number);
-
-    result.set(key(a, b), {
-      a,
-      b,
-      c0,
-      c1,
-      x: (corners[c0].x + corners[c1].x) * 0.5,
-      y: (corners[c0].y + corners[c1].y) * 0.5,
-    });
-  }
-
-  return { corners, edges: result };
-}
 function generate() {
   let r = rng(+x("seed").value),
     n = +x("count").value,
-    v = +x("weight").value / 125;
-  sites = Array.from({ length: n }, () => ({
-    x: 10 + r() * (W - 20),
-    y: 10 + r() * (H - 20),
-    w: r() * v,
-  }));
-  buildMesh();
+    weight = +x("weight").value / 6;
+
+  sites = Array.from({ length: n }, () => {
+    const baseX = 10 + r() * (W - 20);
+    const baseY = 10 + r() * (H - 20);
+
+    // At 0: regular random distribution.
+    // At 1: some sites shift toward random cluster centres,
+    // producing more varied Voronoi cell sizes.
+    const clusterX = 10 + r() * (W - 20);
+    const clusterY = 10 + r() * (H - 20);
+
+    const pull = weight * weight * (0.15 + r() * 0.45);
+
+    return {
+      x: lerp(baseX, clusterX, pull),
+      y: lerp(baseY, clusterY, pull),
+    };
+  });
+  mapMeshTools.buildMesh();
   for (let pass = 0; pass < +x("relax").value; pass++) {
-    ids = raster();
+    ids = mapMeshTools.raster();
     let sx = new Float64Array(n),
       sy = new Float64Array(n),
       ar = new Uint32Array(n);
@@ -329,9 +283,9 @@ function generate() {
         sites[i].x = sx[i] / ar[i];
         sites[i].y = sy[i] / ar[i];
       }
-    buildMesh();
+    mapMeshTools.buildMesh();
   }
-  ids = raster();
+  ids = mapMeshTools.raster();
   let sx = new Float64Array(n),
     sy = new Float64Array(n),
     ar = new Uint32Array(n);
@@ -350,7 +304,7 @@ function generate() {
   }
   adj = Array.from({ length: n }, (_, i) => new Set(delaunay.neighbors(i)));
 
-  const visualGeometry = buildVoronoiEdges();
+  const visualGeometry = mapMeshTools.buildVoronoiEdges();
   window.mapCorners = visualGeometry.corners;
   edges = visualGeometry.edges;
   noisyEdgeTools.rebuildNoisyEdges();
@@ -984,52 +938,6 @@ function apply() {
     `${n} cells · ${c.land || 0} land · ${c.coastline || 0} coast · ${c.sea || 0} connected ocean · ${c.lake || 0} lakes · ${rivers.length} atlas rivers`;
 }
 
-function makeRiver(height, land, w, h, startX, startY) {
-  const points = [];
-  let x = startX;
-  let y = startY;
-  const visited = new Set();
-
-  for (let step = 0; step < 2000; step++) {
-    const i = y * w + x;
-
-    if (!land[i]) break;
-    if (visited.has(i)) break;
-
-    visited.add(i);
-    points.push({ x, y });
-
-    let bestX = x;
-    let bestY = y;
-    let bestH = height[i];
-
-    for (let oy = -1; oy <= 1; oy++) {
-      for (let ox = -1; ox <= 1; ox++) {
-        if (ox === 0 && oy === 0) continue;
-
-        const nx = x + ox;
-        const ny = y + oy;
-
-        if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
-
-        const ni = ny * w + nx;
-
-        if (height[ni] < bestH) {
-          bestH = height[ni];
-          bestX = nx;
-          bestY = ny;
-        }
-      }
-    }
-
-    if (bestX === x && bestY === y) break;
-
-    x = bestX;
-    y = bestY;
-  }
-
-  return points;
-}
 function biome(h, m, v, nearWater, blend) {
   let dry = [181, 164, 91],
     grass = [124, 165, 82],
@@ -1291,6 +1199,8 @@ function redrawFrame(t) {
   }
 
   ctx.restore();
+
+  systemFeedbackRenderer.drawSystemFeedbackHud(ctx, systemReport);
 
   // Keep updating while camera is still moving.
   const moving =
@@ -2000,10 +1910,10 @@ function draw() {
 
   if (terrain) {
     drawShoreline(g);
-  }
-
-  if (!terrain) {
+  } else {
     drawCellBoundaries(g);
+
+    drawRivers(g, flowTick);
   }
 
   baseMap = o;
@@ -2011,7 +1921,19 @@ function draw() {
 } // closes: function draw()
 function animate(t) {
   flowTick = t;
-  if (x("animate").value === "yes" && +x("flowSpeed").value > 0) redrawFrame(t);
+
+  const riversAreAnimated =
+    x("animate").value === "yes" &&
+    +x("flowSpeed").value > 0;
+
+  const pipesShouldAnimate =
+    townZoomed &&
+    playerPipes.length > 0;
+
+  if (riversAreAnimated || pipesShouldAnimate) {
+    redrawFrame(t);
+  }
+
   requestAnimationFrame(animate);
 }
 function sync() {
@@ -2143,32 +2065,6 @@ setupCloudControls({
   cloudTools,
 });
 
-function findTownLandPosition(cx, cy, minDistance = 0) {
-  for (let attempt = 0; attempt < 80; attempt++) {
-    const angle = Math.random() * Math.PI * 2;
-    const distance = minDistance + 12 + Math.random() * 42;
-    const px = clamp(cx + Math.cos(angle) * distance, 8, W - 8);
-    const py = clamp(cy + Math.sin(angle) * distance, 8, H - 8);
-
-    const land = sampleField(terrainFields.landField, px, py, W, H, FW, FH);
-    const mountain = sampleField(
-      terrainFields.mountainField,
-      px,
-      py,
-      W,
-      H,
-      FW,
-      FH,
-    );
-
-    if (land > 0.1 && mountain < 0.46) {
-      return { x: px, y: py };
-    }
-  }
-
-  return { x: cx, y: cy };
-}
-
 x("makeTown").onclick = waterTownLifecycle.generateWaterTown;
 
 x("clearTown").onclick = waterTownLifecycle.clearWaterTown;
@@ -2191,7 +2087,7 @@ setupPipeToolbar({
         "Reclaimed water selected: connect treatment or storage to a non-potable use.",
       treated:
         "Treated surplus selected: connect the plant to a safe environmental outlet.",
-      erase: "Eraser selected: click a facility to remove its connected pipes.",
+      erase: "Eraser selected: click directly on a pipe to remove that connection.",
     };
 
     x("stats").textContent = pipeToolMessages[pipeType];
@@ -2243,3 +2139,434 @@ setupMapInteractions({
   },
   redrawFrame: () => redrawFrame(flowTick),
 });
+
+
+(function setupWaterAdvisorUi() {
+  const button = document.querySelector(
+    "#askWaterAdvisor",
+  );
+
+  const card = document.querySelector(
+    "#waterAdvisorCard",
+  );
+
+  const headline = document.querySelector(
+    "#waterAdvisorHeadline",
+  );
+
+  const hintText = document.querySelector(
+    "#waterAdvisorHint",
+  );
+
+  const voiceToggleButton = document.querySelector(
+  "#toggleAdvisorVoice",
+);
+
+const speechSupported =
+  "speechSynthesis" in window &&
+  "SpeechSynthesisUtterance" in window;
+
+let advisorVoiceEnabled = true;
+let advisorVoices = [];
+
+function loadAdvisorVoices() {
+  if (!speechSupported) {
+    return;
+  }
+
+  advisorVoices = window.speechSynthesis.getVoices();
+}
+
+function chooseAdvisorVoice() {
+  /*
+    We prefer voices that tend to sound less robotic on common systems.
+
+    This cannot create a premium character voice; it only selects the nicest
+    voice that the player already has installed.
+  */
+  const englishVoices = advisorVoices.filter((voice) =>
+    voice.lang.toLowerCase().startsWith("en"),
+  );
+
+  const preferredVoiceNames = [
+    "Google UK English Female",
+    "Google US English",
+    "Microsoft Aria Online",
+    "Microsoft Jenny Online",
+    "Microsoft Ava Online",
+    "Microsoft Sonia Online",
+    "Samantha",
+    "Karen",
+    "Moira",
+    "Tessa",
+    "Zira",
+    "Ava",
+    "Jenny",
+    "Aria",
+  ];
+
+  for (const preferredName of preferredVoiceNames) {
+    const matchingVoice = englishVoices.find((voice) =>
+      voice.name
+        .toLowerCase()
+        .includes(preferredName.toLowerCase()),
+    );
+
+    if (matchingVoice) {
+      return matchingVoice;
+    }
+  }
+
+  /*
+    “Online” browser voices are often more natural than legacy local voices.
+    Use them only when a preferred voice was not available.
+  */
+  return (
+    englishVoices.find((voice) =>
+      /natural|neural|online|enhanced|premium/i.test(
+        voice.name,
+      ),
+    ) ||
+    englishVoices.find((voice) => voice.localService) ||
+    englishVoices.find((voice) => voice.default) ||
+    englishVoices[0] ||
+    advisorVoices.find((voice) => voice.default) ||
+    advisorVoices[0] ||
+    null
+  );
+}
+
+function makeSpeechFriendlyText(hint) {
+  const headline = String(hint?.headline || "")
+    .replace(/[.!?]+$/g, "")
+    .trim();
+
+  const message = String(hint?.hint || "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const opening =
+    hint?.severity === "success"
+      ? "Yay! "
+      : hint?.severity === "warning"
+        ? "You are doing really well. Here is one little clue. "
+        : "Let us explore together. ";
+
+  const titlePart = headline
+    ? `${headline}. `
+    : "";
+
+  /*
+    Commas and full stops create brief pauses in browser speech.
+    Avoid long paragraphs: short sentences sound much more natural.
+  */
+  return `${opening}${titlePart}${message}`
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function speakAdvisorHint(hint) {
+  if (!speechSupported || !advisorVoiceEnabled) {
+    return;
+  }
+
+  stopAdvisorSpeech();
+
+  const text = makeSpeechFriendlyText(hint);
+
+  if (!text) {
+    return;
+  }
+
+  window.setTimeout(() => {
+    const utterance = new SpeechSynthesisUtterance(text);
+    const selectedVoice = chooseAdvisorVoice();
+
+    if (selectedVoice) {
+      utterance.voice = selectedVoice;
+    }
+
+    utterance.lang = selectedVoice?.lang || "en-US";
+    utterance.rate = 0.94;
+    utterance.pitch = 1.06;
+    utterance.volume = 0.74;
+
+    utterance.onstart = () => {
+      button.classList.add("water-advisor-speaking");
+    };
+
+    utterance.onend = () => {
+      button.classList.remove("water-advisor-speaking");
+    };
+
+    utterance.onerror = (event) => {
+      button.classList.remove("water-advisor-speaking");
+
+      if (
+        event.error !== "interrupted" &&
+        event.error !== "canceled"
+      ) {
+        console.warn(
+          "Water Advisor voice could not speak:",
+          event.error,
+        );
+      }
+    };
+
+    window.speechSynthesis.speak(utterance);
+  }, 80);
+}
+
+function stopAdvisorSpeech() {
+  if (!speechSupported) {
+    return;
+  }
+
+  window.speechSynthesis.cancel();
+}
+
+function updateVoiceToggle() {
+  if (!voiceToggleButton) {
+    return;
+  }
+
+  if (!speechSupported) {
+    voiceToggleButton.disabled = true;
+    voiceToggleButton.textContent = "🔇";
+    voiceToggleButton.title =
+      "Voice is not supported in this browser";
+    voiceToggleButton.setAttribute(
+      "aria-label",
+      "Voice is not supported in this browser",
+    );
+
+    return;
+  }
+
+  voiceToggleButton.textContent = advisorVoiceEnabled
+    ? "🔊"
+    : "🔇";
+
+  voiceToggleButton.title = advisorVoiceEnabled
+    ? "Turn Water Advisor voice off"
+    : "Turn Water Advisor voice on";
+
+  voiceToggleButton.setAttribute(
+    "aria-label",
+    voiceToggleButton.title,
+  );
+
+  voiceToggleButton.setAttribute(
+    "aria-pressed",
+    String(advisorVoiceEnabled),
+  );
+}
+
+loadAdvisorVoices();
+
+if (speechSupported) {
+  window.speechSynthesis.addEventListener(
+    "voiceschanged",
+    loadAdvisorVoices,
+  );
+}
+
+updateVoiceToggle();
+
+voiceToggleButton?.addEventListener("click", () => {
+  advisorVoiceEnabled = !advisorVoiceEnabled;
+
+  if (!advisorVoiceEnabled) {
+    stopAdvisorSpeech();
+  }
+
+  updateVoiceToggle();
+});
+
+  const closeButton = document.querySelector(
+    "#closeWaterAdvisor",
+  );
+
+  if (!button || !card || !headline || !hintText) {
+    return;
+  }
+
+function showHint(hint, { speak = false } = {}) {
+  headline.textContent =
+    hint.headline || "Water Advisor";
+
+  hintText.textContent =
+    hint.hint || "Review the current water routes.";
+
+  /*
+    This can remain here even if the card is hidden with CSS:
+    it provides accessibility/fallback content.
+  */
+  card.hidden = false;
+
+  if (speak) {
+    speakAdvisorHint(hint);
+  }
+}
+
+  function getSetValues(value) {
+    if (value instanceof Set) {
+      return [...value];
+    }
+
+    if (Array.isArray(value)) {
+      return value;
+    }
+
+    return [];
+  }
+
+  function buildGameFacts() {
+  const facilities = Array.isArray(waterTown?.facilities)
+    ? waterTown.facilities
+    : [];
+
+  const pipeFacts = playerPipes.map((pipe) => ({
+    id: String(pipe.id || ""),
+    fromId: String(pipe.fromId || ""),
+    toId: String(pipe.toId || ""),
+    type: String(pipe.type || ""),
+  }));
+
+  const facilityFacts = facilities.map((facility) => ({
+    id: String(facility.id || ""),
+    type: String(facility.type || ""),
+    label: String(
+      facility.label ||
+        facility.name ||
+        facility.type ||
+        facility.id ||
+        "water place",
+    ),
+  }));
+
+  const reportProblems = Array.isArray(
+    systemReport?.problems,
+  )
+    ? systemReport.problems.map(String)
+    : [];
+
+  const warningPipeIds = getSetValues(
+    systemReport?.warningPipeIds,
+  ).map(String);
+
+  const correctPipeIds = getSetValues(
+    systemReport?.correctPipeIds,
+  ).map(String);
+
+  const facts = {
+    objective:
+      "Build a safe water-reuse journey. Send wastewater to the treatment plant, send recycled water to suitable uses, and send treated water safely to nature.",
+
+    townReady: Boolean(waterTown),
+
+    /*
+      True before the player presses ▶ Run Water System.
+      This tells the advisor not to pretend it knows validation results yet.
+    */
+    hasRunSystem: Boolean(systemReport),
+
+    isSolved: Boolean(systemReport?.isSolved),
+
+    pipeCount: pipeFacts.length,
+
+    facilities: facilityFacts,
+
+    /*
+      These are the actual live player connections.
+    */
+    pipes: pipeFacts,
+
+    /*
+      These come from the real validator only after ▶ has run.
+    */
+    problems: reportProblems,
+    warningPipeIds,
+    correctPipeIds,
+  };
+
+  /*
+    Essential temporary diagnostic:
+    Open DevTools → Console, click ✦, and confirm that pipeCount and pipes
+    change immediately when you add/remove pipes.
+  */
+  console.log(
+    "Water Advisor is receiving live game facts:",
+    facts,
+  );
+
+  return facts;
+}
+
+  async function askAdvisor() {
+  const advisor = window.WaterTownLocalAdvisor;
+
+  if (!advisor) {
+    showHint({
+      headline: "Advisor starting",
+      hint:
+        "The local advisor script is still loading. Wait a moment, then try again.",
+    });
+
+    return;
+  }
+
+  const facts = buildGameFacts();
+
+  button.disabled = true;
+  button.textContent = "…";
+
+  try {
+    showHint({
+      headline: "Water Advisor",
+      hint: advisor.isSupported()
+        ? "Preparing a private local hint…"
+        : "Using the built-in water-system hint…",
+    });
+
+    const hint = await advisor.getHint(
+      facts,
+      ({ text, progress }) => {
+        const percent =
+          typeof progress === "number"
+            ? ` ${Math.round(progress * 100)}%`
+            : "";
+
+        showHint({
+          headline: "Water Advisor",
+          hint: `${text}${percent}`,
+        });
+      },
+    );
+
+    showHint(hint, { speak: true });
+
+  } catch (error) {
+    console.error("Advisor button error:", error);
+
+    showHint({
+      headline: "Water Advisor",
+      hint:
+        "The local model could not start. The game’s normal hint system is still available.",
+    });
+  } finally {
+    /*
+      This always runs—even after a 404, model error, or JavaScript error.
+    */
+    button.disabled = false;
+    button.textContent = "✦";
+  }
+}
+
+  button.addEventListener("click", askAdvisor);
+
+  closeButton?.addEventListener("click", () => {
+    card.hidden = true;
+    stopAdvisorSpeech();
+  });
+})();

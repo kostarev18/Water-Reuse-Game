@@ -1,3 +1,5 @@
+//js/utils/math.js
+
 function clamp(value, minimum = 0, maximum = 1) {
   return Math.max(minimum, Math.min(maximum, value));
 }

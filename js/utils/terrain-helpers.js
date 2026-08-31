@@ -1,3 +1,5 @@
+//js/utils/terrain-helpers.js
+
 function sampleField(field, x, y, worldWidth, worldHeight, fieldWidth, fieldHeight) {
   if (!field) return -1;
 

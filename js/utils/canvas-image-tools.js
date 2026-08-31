@@ -1,3 +1,5 @@
+//js/utils/canvas-image-tools.js
+
 function drawImageContain(context, image, centerX, centerY, maxSize) {
   if (!image || !image.complete || !image.naturalWidth) {
     return false;

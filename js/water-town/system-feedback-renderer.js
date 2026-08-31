@@ -1,3 +1,5 @@
+//js/water-town/system-feedback-renderer.js
+
 function createSystemFeedbackRenderer(dependencies) {
   const {
     getCanvas,
@@ -6,7 +8,62 @@ function createSystemFeedbackRenderer(dependencies) {
     getFacilityHitRadius,
   } = dependencies;
 
-  function drawSystemFeedback(context, report) {
+  function getStatus(report) {
+    if (!report.warnings.length && !report.missing.length) {
+      return {
+        text: "✓ Reuse loop working",
+        color: "#34734d",
+      };
+    }
+
+    if (report.warnings.length) {
+      return {
+        text: "⚠ Fix highlighted routes",
+        color: "#a64a3b",
+      };
+    }
+
+    return {
+      text: "• Finish highlighted routes",
+      color: "#826b2d",
+    };
+  }
+
+  function drawSuccessCheck(context, facility) {
+    const radius = getFacilityHitRadius(facility);
+
+    const x = facility.x + radius * 0.7;
+    const y = facility.y - radius * 0.7;
+    const markerRadius = 6.5;
+
+    context.save();
+
+    // Small parchment backing keeps the check clear above all terrain.
+    context.fillStyle = "rgba(255, 250, 235, 0.96)";
+    context.strokeStyle = "rgba(51, 102, 64, 0.74)";
+    context.lineWidth = 1.1;
+
+    context.beginPath();
+    context.arc(x, y, markerRadius, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+
+    // Drawn checkmark is more consistent than an OS-dependent emoji.
+    context.strokeStyle = "#3f8a58";
+    context.lineWidth = 2.1;
+    context.lineCap = "round";
+    context.lineJoin = "round";
+
+    context.beginPath();
+    context.moveTo(x - 3, y);
+    context.lineTo(x - 0.7, y + 2.6);
+    context.lineTo(x + 3.8, y - 3.1);
+    context.stroke();
+
+    context.restore();
+  }
+
+  function drawFacilityFeedback(context, report) {
     const waterTown = getWaterTown();
 
     if (!report || !waterTown) return;
@@ -23,104 +80,146 @@ function createSystemFeedbackRenderer(dependencies) {
         (facility) => facility.type === rules.reuseTank,
       ) || null;
 
-    context.save();
-
     for (const facility of waterTown.facilities) {
-      let color = null;
+      const isTreatedSource =
+        report.treatedHouseIds.has(facility.id);
 
-      if (report.treatedHouseIds.has(facility.id)) {
-        color = "#6c9d54";
-      }
+      const isHealthyReuseDestination =
+        report.healthyGardenIds.has(facility.id);
 
-      if (report.healthyGardenIds.has(facility.id)) {
-        color = "#71b96b";
-      }
+      const isWorkingPlant =
+        facility.id === plant?.id &&
+        report.treatedHouseIds.size > 0;
 
-      if (facility.id === plant?.id && report.treatedHouseIds.size) {
-        color = "#5d8f8a";
-      }
+      const isWorkingTank =
+        facility.id === reuseTank?.id &&
+        report.storedReuse;
 
-      if (facility.id === reuseTank?.id && report.storedReuse) {
-        color = "#9b59d0";
-      }
+      const shouldShowCheck =
+        isTreatedSource ||
+        isHealthyReuseDestination ||
+        isWorkingPlant ||
+        isWorkingTank;
 
-      if (!color) continue;
+      if (!shouldShowCheck) continue;
 
-      context.strokeStyle = color;
-      context.lineWidth = 2.5;
-      context.globalAlpha = 0.8;
-      context.beginPath();
-      context.arc(
-        facility.x,
-        facility.y,
-        getFacilityHitRadius(facility) + 6,
-        0,
-        Math.PI * 2,
-      );
-      context.stroke();
+      drawSuccessCheck(context, facility);
     }
+  }
+
+  function drawSystemFeedbackHud(context, report) {
+    if (!report) return;
 
     const canvas = getCanvas();
-    const reportX = 18;
-    const reportY = 18;
-    const panelWidth = Math.min(315, Math.max(230, canvas.width * 0.28));
-    const panelHeight = 106;
+    const margin = 16;
 
-    context.globalAlpha = 0.94;
+    const panelWidth = Math.min(
+      340,
+      Math.max(250, canvas.width * 0.3),
+    );
+
+    const lineHeight = 16;
+
+    const detailLines = [
+      ...report.warnings.slice(0, 2),
+      ...report.missing.slice(0, 2),
+    ];
+
+    const panelHeight = Math.max(
+      130,
+      100 + detailLines.length * lineHeight,
+    );
+
+    const reportX = Math.max(
+      margin,
+      canvas.width - panelWidth - margin,
+    );
+
+    const reportY = Math.max(
+      margin,
+      canvas.height - panelHeight - margin,
+    );
+
+    const status = getStatus(report);
+
+    context.save();
+
+    context.globalAlpha = 0.95;
     context.fillStyle = "#fffaf0";
-    context.strokeStyle = "rgba(67, 94, 91, 0.35)";
+    context.strokeStyle = "rgba(67, 94, 91, 0.45)";
     context.lineWidth = 1;
+
     context.beginPath();
-    context.roundRect(reportX, reportY, panelWidth, panelHeight, 10);
+    context.roundRect(
+      reportX,
+      reportY,
+      panelWidth,
+      panelHeight,
+      10,
+    );
     context.fill();
     context.stroke();
 
     context.globalAlpha = 1;
     context.fillStyle = "#294f4c";
     context.font = "700 14px system-ui, sans-serif";
+
     context.fillText(
       `System score: ${report.score}/${report.maxScore}`,
       reportX + 14,
       reportY + 24,
     );
 
-    const status =
-      !report.warnings.length && !report.missing.length
-        ? "✓ Reuse loop working"
-        : report.warnings.length
-          ? "⚠ Fix highlighted routes"
-          : "• Finish highlighted routes";
-
-    context.fillStyle =
-      !report.warnings.length && !report.missing.length
-        ? "#34734d"
-        : report.warnings.length
-          ? "#a64a3b"
-          : "#826b2d";
-
+    context.fillStyle = status.color;
     context.font = "600 12px system-ui, sans-serif";
-    context.fillText(status, reportX + 14, reportY + 46);
 
-    const learningPrompt = report.healthyGardenIds.size
-      ? "Why is reclaimed water suitable for gardens?"
-      : "Treat wastewater before reusing it.";
+    context.fillText(
+      status.text,
+      reportX + 14,
+      reportY + 46,
+    );
 
     context.fillStyle = "#56615a";
+    context.font = "11px system-ui, sans-serif";
+
+    context.fillText(
+      "Chevrons show water-flow direction.",
+      reportX + 14,
+      reportY + 66,
+    );
+
     context.font = "12px system-ui, sans-serif";
 
-    wrapCanvasText(
-      context,
-      learningPrompt,
-      reportX + 14,
-      reportY + 70,
-      panelWidth - 28,
-      16,
-    );
+    let y = reportY + 86;
+
+    for (const message of detailLines) {
+      y =
+        wrapCanvasText(
+          context,
+          `• ${message}`,
+          reportX + 14,
+          y,
+          panelWidth - 28,
+          lineHeight,
+        ) + 3;
+    }
+
+    if (!detailLines.length) {
+      wrapCanvasText(
+        context,
+        "Wastewater is treated, stored, and reused safely.",
+        reportX + 14,
+        y,
+        panelWidth - 28,
+        lineHeight,
+      );
+    }
 
     context.restore();
   }
 
   return {
-    drawSystemFeedback,
+    drawFacilityFeedback,
+    drawSystemFeedbackHud,
   };
 }

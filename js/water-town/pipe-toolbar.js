@@ -1,3 +1,5 @@
+//js/water-town/pipe-toolbar.js
+
 function setupPipeToolbar(options) {
   const {
     onToolChange,

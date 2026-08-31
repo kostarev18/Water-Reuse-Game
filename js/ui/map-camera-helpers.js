@@ -1,3 +1,5 @@
+//js/ui/map-camera-helpers.js
+
 function createMapCameraHelpers(dependencies) {
   const {
     getCanvas,

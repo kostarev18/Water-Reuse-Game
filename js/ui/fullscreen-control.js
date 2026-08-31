@@ -1,3 +1,5 @@
+//js/ui/fullscreen-control.js
+
 function setupFullscreenControl(button, targetElement) {
   button.addEventListener("click", async () => {
     try {

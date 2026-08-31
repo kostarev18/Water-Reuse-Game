@@ -1,8 +1,11 @@
+//js/water-town/facility-geometry.js
+
 function createFacilityGeometryTools() {
   function getFacilityHitRadius(facility) {
     if (facility.type === "plant") return 25;
     if (facility.type === "tank") return 21;
     if (facility.type === "garden") return 23;
+    if (facility.type === "environment") return 14; 
 
     return 19;
   }

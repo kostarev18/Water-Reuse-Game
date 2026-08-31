@@ -1,3 +1,5 @@
+//js/utils/random.js
+
 function rng(seed) {
   return () => {
     let value = (seed += 0x6d2b79f5);

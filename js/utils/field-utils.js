@@ -1,3 +1,5 @@
+//js/utils/field-utils.js
+
 function invertMask(mask, width, height) {
   const output = new Uint8Array(width * height);
 

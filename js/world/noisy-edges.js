@@ -1,3 +1,5 @@
+//js/water-town/noisy-edges.js
+
 function createNoisyEdgeTools(state) {
   const {
     getSites,

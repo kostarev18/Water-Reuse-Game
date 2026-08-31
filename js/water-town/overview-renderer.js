@@ -1,3 +1,5 @@
+//js/water-town/overview-renderer.js
+
 function createTownOverviewRenderer(drawOverviewRoads) {
   function drawTownOverview(context, town) {
     if (!town) return;

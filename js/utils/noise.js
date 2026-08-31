@@ -1,3 +1,5 @@
+//js/utils/noise.js
+
 function perlin(seed) {
   const random = rng(seed);
 

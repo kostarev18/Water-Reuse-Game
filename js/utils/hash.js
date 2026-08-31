@@ -1,3 +1,5 @@
+//js/utils/hash.js
+
 function edgeSeed(text) {
   let hash = 2166136261;
 

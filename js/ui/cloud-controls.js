@@ -1,3 +1,5 @@
+//js/ui/cloud-controls.js
+
 function setupCloudControls(dependencies) {
   const {
     cloudLayer,

@@ -1,3 +1,5 @@
+//js/water-town/placement.js
+
 function createTownPlacementTools(state) {
   const {
     getSites,
@@ -32,7 +34,7 @@ function createTownPlacementTools(state) {
   }
 
   function riverDistanceToCell(index) {
-    const rivers = getRivers();
+    const rivers = getRivers() ?? [];
 
     if (!rivers.length) {
       return 999999;
@@ -103,9 +105,24 @@ function createTownPlacementTools(state) {
         Math.ceil(height / 3),
       );
 
-      if (elevationValue > 0.72 || slope > 0.12 || mountain > 0.42) {
-        continue;
-      }
+      const lake = sampleField(
+      terrainFields.lakeField,
+      site.cx,
+      site.cy,
+      width,
+      height,
+      Math.ceil(width / 3),
+      Math.ceil(height / 3),
+    );
+
+    if (
+      elevationValue > 0.72 ||
+      slope > 0.12 ||
+      mountain > 0.32 ||
+      lake > -0.28
+    ) {
+      continue;
+    }
 
       const mapCenterDistance = Math.hypot(
         site.cx - width * 0.5,
@@ -192,10 +209,19 @@ function createTownPlacementTools(state) {
           height,
           Math.ceil(width / 3),
           Math.ceil(height / 3),
-        ) > 0.12;
+        ) > 0.28;
 
       const mountain = sampleField(
         terrainFields.mountainField,
+        x,
+        y,
+        width,
+        height,
+        Math.ceil(width / 3),
+        Math.ceil(height / 3),
+      );
+      const lake = sampleField(
+        terrainFields.lakeField,
         x,
         y,
         width,
@@ -208,7 +234,8 @@ function createTownPlacementTools(state) {
 
       if (
         isLand &&
-        mountain < 0.42 &&
+        lake < -0.28 &&
+        mountain < 0.32 &&
         hasFacilityClearance(candidate, facilities, minDistance)
       ) {
         return candidate;

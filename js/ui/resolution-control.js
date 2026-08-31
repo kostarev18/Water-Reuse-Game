@@ -1,3 +1,5 @@
+//js/ui/resolution-control.js
+
 function setupResolutionControl(dependencies) {
   const {
     resolutionSelect,
